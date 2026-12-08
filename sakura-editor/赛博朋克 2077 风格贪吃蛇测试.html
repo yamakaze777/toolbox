@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>赛博朋克 2077 风格贪吃蛇测试</title>
+<style>
+:root{
+  --bg:#0b0e1a; --panel:#12162a; --yellow:#fcee0a; --cyan:#2df3ff;
+  --pink:#ff2a6d; --red:#ff4d4d; --dim:#6e7ca8; --text:#e6eef4;
+  --cut:20px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  background:
+    radial-gradient(ellipse at 50% -10%, #232a52 0%, rgba(35,42,82,0) 55%),
+    radial-gradient(ellipse at 50% 120%, #3a1040 0%, rgba(58,16,64,0) 50%),
+    var(--bg);
+  color:var(--text);
+  font-family:"Rajdhani","Bahnschrift","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;
+}
+header{text-align:center}
+h1{
+  position:relative;display:inline-block;
+  font-size:clamp(22px,5.4vw,36px);font-weight:700;letter-spacing:.12em;
+  color:var(--yellow);text-shadow:0 0 12px rgba(252,238,10,.45);
+}
+h1::before,h1::after{content:attr(data-t);position:absolute;left:0;top:0;width:100%;overflow:hidden;pointer-events:none}
+h1::before{color:var(--cyan);clip-path:inset(0 0 58% 0);animation:gl1 4s infinite steps(1)}
+h1::after{color:var(--pink);clip-path:inset(55% 0 0 0);animation:gl2 4s infinite steps(1)}
+@keyframes gl1{0%,88%{transform:translate(0);opacity:0}89%{transform:translate(-4px,0);opacity:1}92%{transform:translate(3px,-1px);opacity:1}95%,100%{transform:translate(0);opacity:0}}
+@keyframes gl2{0%,90%{transform:translate(0);opacity:0}91%{transform:translate(4px,0);opacity:1}94%{transform:translate(-3px,1px);opacity:1}97%,100%{transform:translate(0);opacity:0}}
+.sub{margin-top:2px;font-size:12px;letter-spacing:.32em;color:var(--dim)}
+.sub b{color:var(--pink);font-weight:600}
+
+.hud{display:flex;gap:8px;width:var(--w,480px)}
+.stat{
+  flex:1;background:var(--panel);padding:5px 10px 6px;border-left:3px solid var(--yellow);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+}
+.stat small{display:block;font-size:10px;letter-spacing:.08em;white-space:nowrap;color:var(--dim)}
+.stat span{font-size:clamp(17px,4.6vw,24px);font-weight:700;color:var(--cyan);font-variant-numeric:tabular-nums;text-shadow:0 0 8px rgba(45,243,255,.5)}
+.stat.hi span{color:var(--yellow);text-shadow:0 0 8px rgba(252,238,10,.5)}
+
+.frame{
+  --poly:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,var(--cut) 100%,0 calc(100% - var(--cut)));
+  background:var(--yellow);padding:2px;clip-path:var(--poly);
+  filter:drop-shadow(0 0 14px rgba(252,238,10,.35));
+}
+.inner{position:relative;background:#0a0d1c;clip-path:var(--poly);line-height:0}
+.inner::after{ /* scanlines + vignette */
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px),
+    radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%);
+  animation:flick 5s infinite steps(1);
+}
+@keyframes flick{0%,96%{opacity:1}97%{opacity:.7}98%{opacity:1}99%{opacity:.8}100%{opacity:1}}
+canvas{display:block}
+
+#ov{
+  position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  background:rgba(8,10,22,.72);text-align:center;line-height:1.3;cursor:pointer;
+}
+#ov.hide{display:none}
+#ov .big{font-size:clamp(26px,8vw,44px);font-weight:700;letter-spacing:.1em;color:var(--yellow);text-shadow:0 0 16px rgba(252,238,10,.6)}
+#ov .big.bad{color:var(--red);text-shadow:0 0 16px rgba(255,77,77,.7);animation:shk .35s steps(2) infinite}
+@keyframes shk{0%{transform:translate(0)}50%{transform:translate(-3px,1px)}100%{transform:translate(3px,-1px)}}
+#ov .mid{font-size:14px;letter-spacing:.18em;color:var(--cyan)}
+#ov .tip{font-size:12px;letter-spacing:.14em;color:var(--dim);animation:blink 1.2s infinite steps(1)}
+@keyframes blink{50%{opacity:.25}}
+
+#toast{
+  position:absolute;left:0;right:0;top:16%;z-index:2;text-align:center;line-height:1.2;pointer-events:none;
+  font-size:clamp(18px,5vw,26px);font-weight:700;letter-spacing:.18em;color:var(--pink);
+  text-shadow:0 0 14px rgba(255,42,109,.8);opacity:0;
+}
+#toast.show{animation:toast 1.3s ease-out}
+@keyframes toast{0%{opacity:0;transform:translateY(8px) scale(1.15)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+
+.pad{display:none;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,50px);gap:6px}
+.pad button{
+  background:var(--panel);border:1px solid var(--cyan);color:var(--cyan);font-size:20px;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+}
+.pad button:active{background:var(--cyan);color:#0a0d1c}
+.pad .u{grid-column:2;grid-row:1}.pad .l{grid-column:1;grid-row:2}.pad .d{grid-column:2;grid-row:2}.pad .r{grid-column:3;grid-row:2}
+@media (pointer:coarse){.pad{display:grid}.kb{display:none}}
+.kb,.tt{font-size:12px;letter-spacing:.14em;color:var(--dim);text-align:center}
+.kb b{color:var(--yellow);font-weight:600}
+.flash{animation:flash .45s steps(3)}
+@keyframes flash{0%{filter:hue-rotate(90deg) saturate(2)}50%{filter:invert(.15)}100%{filter:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-t="NIGHT CITY SNAKE">NIGHT CITY SNAKE</h1>
+  <div class="sub">NETRUNNER PROTOCOL <b>//</b> 2077</div>
+</header>
+
+<div class="hud" id="hud">
+  <div class="stat"><small>分数 SCORE</small><span id="sc">0</span></div>
+  <div class="stat hi"><small>最高 HI</small><span id="hi">0</span></div>
+  <div class="stat"><small>等级 LV</small><span id="lv">1</span></div>
+  <div class="stat"><small>长度 LEN</small><span id="ln">3</span></div>
+</div>
+
+<div class="frame" id="frame"><div class="inner" id="inner">
+  <canvas id="cv"></canvas>
+  <div id="toast"></div>
+  <div id="ov">
+    <div class="big" id="ovT">JACK IN</div>
+    <div class="mid" id="ovM">接入网络，吞噬数据碎片</div>
+    <div class="tip" id="ovTip">按 空格 或 点击屏幕 开始</div>
+  </div>
+</div></div>
+
+<div class="pad" id="pad">
+  <button class="u" data-d="u">▲</button>
+  <button class="l" data-d="l">◀</button>
+  <button class="d" data-d="d">▼</button>
+  <button class="r" data-d="r">▶</button>
+</div>
+<div class="kb">方向键 / <b>WASD</b> 移动 · <b>空格</b> 开始 / 暂停 · <b>M</b> 静音</div>
+<div class="tt">黄色 = 数据碎片 · 粉色圆环 = 限时高价值数据</div>
+
+<script>
+(() => {
+  "use strict";
+  const N = 22;
+  const $ = id => document.getElementById(id);
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  const ov = $("ov"), ovT = $("ovT"), ovM = $("ovM"), ovTip = $("ovTip");
+  const toastEl = $("toast"), inner = $("inner");
+  let size = 480, cell = size / N, dpr = 1;
+
+  // ---------- 状态 ----------
+  let snake, dir, queue, food, bonus, score, level, eaten, particles;
+  let state = "idle", acc = 0, last = 0, shake = 0, hi = 0, muted = false;
+  try { hi = +localStorage.getItem("c77snake_hi") || 0; } catch (e) {}
+  $("hi").textContent = hi;
+
+  function fit() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const byW = window.innerWidth - 32;
+    const byH = window.innerHeight - 290;
+    size = Math.floor(Math.max(240, Math.min(540, byW, byH + 40)));
+    cell = size / N;
+    cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr);
+    cv.style.width = size + "px"; cv.style.height = size + "px";
+    document.documentElement.style.setProperty("--w", (size + 4) + "px");
+  }
+  window.addEventListener("resize", fit);
+  window.addEventListener("orientationchange", fit);
+  fit();
+
+  // ---------- 音效 ----------
+  let ac = null;
+  function tone(f, d, type, f2) {
+    if (muted) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+      o.type = type || "square"; o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+      g.gain.setValueAtTime(.035, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d);
+    } catch (e) {}
+  }
+
+  // ---------- 游戏逻辑 ----------
+  function reset() {
+    snake = [{x: 11, y: 11}, {x: 10, y: 11}, {x: 9, y: 11}];
+    dir = {x: 1, y: 0}; queue = [];
+    score = 0; level = 1; eaten = 0; bonus = null; particles = [];
+    food = null; food = randCell();
+    hud();
+  }
+  function occupied(x, y) {
+    return snake.some(s => s.x === x && s.y === y) ||
+      (food && food.x === x && food.y === y) || (bonus && bonus.x === x && bonus.y === y);
+  }
+  function randCell() {
+    let x, y, t = 0;
+    do { x = (Math.random() * N) | 0; y = (Math.random() * N) | 0; } while (occupied(x, y) && ++t < 600);
+    return {x, y};
+  }
+  const interval = () => Math.max(52, 130 - (level - 1) * 9);
+
+  function setDir(d) {
+    const ref = queue.length ? queue[queue.length - 1] : dir;
+    if ((d.x === ref.x && d.y === ref.y) || (d.x === -ref.x && d.y === -ref.y)) return;
+    if (queue.length < 3) queue.push(d);
+  }
+
+  function step() {
+    if (queue.length) dir = queue.shift();
+    const h = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+    if (h.x < 0 || h.y < 0 || h.x >= N || h.y >= N || snake.slice(0, -1).some(s => s.x === h.x && s.y === h.y)) {
+      return die();
+    }
+    snake.unshift(h);
+    let grew = false;
+    if (h.x === food.x && h.y === food.y) {
+      grew = true; score += 10 * level; eaten++;
+      burst(h, "#fcee0a", 14); tone(660, .07);
+      if (eaten % 5 === 0) { level++; toast("LEVEL UP // 权限提升"); tone(440, .25, "sawtooth", 1100); }
+      food = null; food = randCell();
+      if (!bonus && Math.random() < .3) { const c = randCell(); bonus = {x: c.x, y: c.y, ttl: 40, max: 40}; }
+    } else if (bonus && h.x === bonus.x && h.y === bonus.y) {
+      grew = true; score += 50 * level; burst(h, "#ff2a6d", 26);
+      tone(980, .14, "triangle", 1500); toast("+" + 50 * level + " // 高价值数据"); bonus = null;
+    }
+    if (!grew) snake.pop();
+    if (bonus && --bonus.ttl <= 0) bonus = null;
+    hud();
+  }
+
+  function die() {
+    state = "dead"; shake = 14; burst(snake[0], "#ff4d4d", 40);
+    tone(300, .5, "sawtooth", 40);
+    inner.classList.remove("flash"); void inner.offsetWidth; inner.classList.add("flash");
+    if (score > hi) {
+      hi = score; $("hi").textContent = hi;
+      try { localStorage.setItem("c77snake_hi", hi); } catch (e) {}
+    }
+    show("FLATLINED", "神经链接中断 · 得分 " + score + (score && score >= hi ? " · 新纪录" : ""), "按 空格 或 点击屏幕 重新接入", true);
+  }
+
+  function hud() {
+    $("sc").textContent = score; $("lv").textContent = level; $("ln").textContent = snake.length;
+  }
+  function show(t, m, tip, bad) {
+    ovT.textContent = t; ovT.className = "big" + (bad ? " bad" : "");
+    ovM.textContent = m; ovTip.textContent = tip; ov.classList.remove("hide");
+  }
+  function toast(s) {
+    toastEl.textContent = s; toastEl.classList.remove("show"); void toastEl.offsetWidth; toastEl.classList.add("show");
+  }
+  function burst(c, color, n) {
+    const px = (c.x + .5) * cell, py = (c.y + .5) * cell;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283, s = (1 + Math.random() * 3.2) * cell / 18;
+      particles.push({x: px, y: py, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, color});
+    }
+  }
+
+  function toggle() {
+    if (state === "idle" || state === "dead") { reset(); state = "play"; ov.classList.add("hide"); tone(520, .12, "triangle", 880); }
+    else if (state === "play") { state = "pause"; show("PAUSED", "连接已挂起", "按 空格 或 点击屏幕 继续", false); }
+    else if (state === "pause") { state = "play"; ov.classList.add("hide"); }
+  }
+
+  // ---------- 输入 ----------
+  const KEYS = {
+    ArrowUp: "u", KeyW: "u", ArrowDown: "d", KeyS: "d", ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r"
+  };
+  const DIRS = {u: {x: 0, y: -1}, d: {x: 0, y: 1}, l: {x: -1, y: 0}, r: {x: 1, y: 0}};
+  window.addEventListener("keydown", e => {
+    if (e.code === "Space") { e.preventDefault(); if (!e.repeat) toggle(); return; }
+    if (e.code === "KeyM") { muted = !muted; toast(muted ? "SOUND OFF" : "SOUND ON"); return; }
+    if (e.code === "KeyP" && state === "play") { toggle(); return; }
+    const k = KEYS[e.code];
+    if (k) { e.preventDefault(); if (state === "play") setDir(DIRS[k]); }
+  });
+  document.querySelectorAll(".pad button").forEach(b => {
+    b.addEventListener("pointerdown", e => { e.preventDefault(); if (state === "play") setDir(DIRS[b.dataset.d]); });
+  });
+  ov.addEventListener("click", toggle);
+  let tx = 0, ty = 0, tOn = false;
+  inner.addEventListener("touchstart", e => { const t = e.changedTouches[0]; tx = t.clientX; ty = t.clientY; tOn = true; }, {passive: true});
+  inner.addEventListener("touchmove", e => {
+    if (!tOn || state !== "play") return;
+    const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 22) return;
+    setDir(Math.abs(dx) > Math.abs(dy) ? DIRS[dx > 0 ? "r" : "l"] : DIRS[dy > 0 ? "d" : "u"]);
+    tx = t.clientX; ty = t.clientY;
+  }, {passive: true});
+  inner.addEventListener("touchend", () => { tOn = false; }, {passive: true});
+  document.addEventListener("visibilitychange", () => { if (document.hidden && state === "play") toggle(); });
+
+  // ---------- 绘制 ----------
+  const lerp = (a, b, t) => a + (b - a) * t;
+  function mix(c1, c2, t) {
+    return "rgb(" + [0, 1, 2].map(i => Math.round(lerp(c1[i], c2[i], t))).join(",") + ")";
+  }
+  const HEAD = [45, 243, 255], TAIL = [140, 80, 255];
+
+  function glowRect(x, y, w, h, color, blur, r) {
+    ctx.shadowColor = color; ctx.shadowBlur = blur; ctx.fillStyle = color;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+    ctx.fill();
+  }
+
+  function draw(t) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#0a0d1c"; ctx.fillRect(0, 0, size, size);
+
+    ctx.save();
+    if (shake > .3) { ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= .86; }
+
+    // 网格
+    ctx.strokeStyle = "rgba(45,243,255,.07)"; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const p = Math.round(i * cell) + .5;
+      ctx.moveTo(p, 0); ctx.lineTo(p, size); ctx.moveTo(0, p); ctx.lineTo(size, p);
+    }
+    ctx.stroke();
+
+    if (!snake) { ctx.restore(); return; }
+
+    // 数据碎片（黄色菱形）
+    const pulse = 1 + Math.sin(t / 160) * .12;
+    let cx = (food.x + .5) * cell, cy = (food.y + .5) * cell, r = cell * .36 * pulse;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.PI / 4);
+    glowRect(-r, -r, r * 2, r * 2, "#fcee0a", 16, 2);
+    ctx.shadowBlur = 0; ctx.fillStyle = "#0a0d1c"; ctx.fillRect(-r * .42, -r * .42, r * .84, r * .84);
+    ctx.restore();
+
+    // 限时高价值数据（粉色圆环 + 倒计时弧）
+    if (bonus) {
+      cx = (bonus.x + .5) * cell; cy = (bonus.y + .5) * cell;
+      const br = cell * .34 * (1 + Math.sin(t / 90) * .1);
+      ctx.shadowColor = "#ff2a6d"; ctx.shadowBlur = 18;
+      ctx.strokeStyle = "#ff2a6d"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(cx, cy, br, 0, 6.283); ctx.stroke();
+      ctx.fillStyle = "#ff2a6d"; ctx.beginPath(); ctx.arc(cx, cy, br * .38, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = "#fcee0a"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, br + 4, -Math.PI / 2, -Math.PI / 2 + 6.283 * (bonus.ttl / bonus.max)); ctx.stroke();
+    }
+
+    // 蛇身
+    const pad = Math.max(1.2, cell * .07);
+    for (let i = snake.length - 1; i >= 0; i--) {
+      const s = snake[i], k = snake.length > 1 ? i / (snake.length - 1) : 0;
+      const col = i === 0 ? "rgb(220,255,255)" : mix(HEAD, TAIL, Math.min(1, k * 1.15));
+      glowRect(s.x * cell + pad, s.y * cell + pad, cell - pad * 2, cell - pad * 2, col, i === 0 ? 20 : 11, cell * .22);
+    }
+    // 蛇头义眼（粉色）
+    ctx.shadowBlur = 0; ctx.fillStyle = "#ff2a6d";
+    const hd = snake[0], hx = (hd.x + .5) * cell, hy = (hd.y + .5) * cell, e = cell * .15, o = cell * .17;
+    const px = -dir.y, py = dir.x; // 垂直方向
+    for (const sgn of [-1, 1]) {
+      ctx.fillRect(hx + dir.x * o + px * o * sgn - e / 2, hy + dir.y * o + py * o * sgn - e / 2, e, e);
+    }
+
+    // 粒子
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.vx *= .96; p.vy *= .96; p.life -= .035;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life; ctx.shadowColor = p.color; ctx.shadowBlur = 8; ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // 死亡故障条纹
+    if (state === "dead" && shake > 1) {
+      ctx.shadowBlur = 0;
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = Math.random() < .5 ? "rgba(255,42,109,.25)" : "rgba(45,243,255,.22)";
+        ctx.fillRect(0, Math.random() * size, size, 2 + Math.random() * 6);
+      }
+    }
+  }
+
+  function frame(t) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(100, t - last); last = t;
+    if (state === "play") {
+      acc += dt;
+      const iv = interval();
+      while (acc >= iv && state === "play") { acc -= iv; step(); }
+    }
+    draw(t);
+  }
+
+  reset();
+  show("JACK IN", "接入网络，吞噬数据碎片", "按 空格 或 点击屏幕 开始", false);
+  requestAnimationFrame(t => { last = t; frame(t); });
+})();
+</script>
+</body>
+</html>
